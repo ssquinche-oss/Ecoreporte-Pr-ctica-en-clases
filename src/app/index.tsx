@@ -1,98 +1,141 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { ReporteItem } from '@/components/ReporteItem';
+import { Colores } from '@/constants/colores';
+import {
+  alternarResuelto,
+  CATEGORIAS,
+  crearReporte,
+  eliminarReporte,
+  listarReportes,
+  validarReporte,
+  type Reporte,
+} from '@/db/reportes';
+import { obtenerPerfil } from '@/storage/perfil';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+export default function Reportes() {
+  const db = useSQLiteContext();
+  const [reportes, setReportes] = useState<Reporte[]>([]);
+  const [titulo, setTitulo] = useState('');
+  const [barrio, setBarrio] = useState('');
+  const [categoria, setCategoria] = useState(CATEGORIAS[0].nombre);
+  const [mensajeError, setMensajeError] = useState('');
+
+  const cargar = useCallback(async () => {
+    setReportes(await listarReportes(db));
+  }, [db]);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+      obtenerPerfil().then((p) => setBarrio((actual) => actual || p.barrio));
+    }, [cargar])
   );
-}
 
-export default function HomeScreen() {
+  async function guardar() {
+    const datos = { titulo, categoria, barrio };
+    const error = validarReporte(datos);
+    if (error) {
+      setMensajeError(error);
+      return;
+    }
+    await crearReporte(db, datos);
+    setTitulo('');
+    setMensajeError('');
+    await cargar();
+  }
+
+  async function resolver(id: number) {
+    await alternarResuelto(db, id);
+    await cargar();
+  }
+
+  async function eliminar(id: number) {
+    await eliminarReporte(db, id);
+    await cargar();
+  }
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
+    <FlatList
+      style={styles.pantalla}
+      contentContainerStyle={styles.contenido}
+      keyboardShouldPersistTaps="handled"
+      data={reportes}
+      keyExtractor={(r) => String(r.id)}
+      ListHeaderComponent={
+        <View style={styles.formulario}>
+          <TextInput
+            style={styles.input}
+            placeholder="Título del reporte"
+            placeholderTextColor={Colores.textoSuave}
+            value={titulo}
+            onChangeText={setTitulo}
           />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
+          <TextInput
+            style={styles.input}
+            placeholder="Barrio"
+            placeholderTextColor={Colores.textoSuave}
+            value={barrio}
+            onChangeText={setBarrio}
           />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+          <View style={styles.chips}>
+            {CATEGORIAS.map((c) => (
+              <Pressable
+                key={c.nombre}
+                onPress={() => setCategoria(c.nombre)}
+                style={[styles.chip, categoria === c.nombre && styles.chipActivo]}
+              >
+                <Text style={{ color: categoria === c.nombre ? '#FFFFFF' : Colores.texto }}>
+                  {c.icono} {c.nombre}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {mensajeError !== '' && <Text style={styles.error}>{mensajeError}</Text>}
+          <Pressable style={styles.boton} onPress={guardar}>
+            <Text style={styles.botonTexto}>Guardar reporte</Text>
+          </Pressable>
+        </View>
+      }
+      renderItem={({ item }) => (
+        <ReporteItem
+          reporte={item}
+          onResolver={() => resolver(item.id)}
+          onEliminar={() => eliminar(item.id)}
+        />
+      )}
+      ListEmptyComponent={<Text style={styles.vacio}>Aún no hay reportes.</Text>}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+  pantalla: { flex: 1, backgroundColor: Colores.fondo },
+  contenido: { padding: 16, gap: 10 },
+  formulario: { gap: 10, marginBottom: 8 },
+  input: {
+    borderWidth: 1,
+    borderColor: Colores.borde,
+    borderRadius: 10,
+    padding: 12,
+    backgroundColor: Colores.tarjeta,
+    color: Colores.texto,
   },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: Colores.borde,
+    backgroundColor: Colores.tarjeta,
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  chipActivo: { backgroundColor: Colores.primario },
+  error: { color: Colores.error },
+  boton: { backgroundColor: Colores.primario, padding: 14, borderRadius: 10, alignItems: 'center' },
+  botonTexto: { color: '#FFFFFF', fontWeight: 'bold' },
+  vacio: { textAlign: 'center', color: Colores.textoSuave },
 });
