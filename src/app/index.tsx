@@ -6,12 +6,14 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { ReporteItem } from '@/components/ReporteItem';
 import { Colores } from '@/constants/colores';
 import {
-  alternarResuelto,
+  cambiarEstado,
   CATEGORIAS,
   crearReporte,
   eliminarReporte,
+  listarPorCategoria,
   listarReportes,
   validarReporte,
+  type Categoria,
   type Reporte,
 } from '@/db/reportes';
 import { obtenerPerfil } from '@/storage/perfil';
@@ -21,12 +23,14 @@ export default function Reportes() {
   const [reportes, setReportes] = useState<Reporte[]>([]);
   const [titulo, setTitulo] = useState('');
   const [barrio, setBarrio] = useState('');
-  const [categoria, setCategoria] = useState(CATEGORIAS[0].nombre);
+  const [categoria, setCategoria] = useState<Categoria>('basura');
   const [mensajeError, setMensajeError] = useState('');
+  const [filtro, setFiltro] = useState<Categoria | null>(null);
+  const [otroTexto, setOtroTexto] = useState('');
 
   const cargar = useCallback(async () => {
-    setReportes(await listarReportes(db));
-  }, [db]);
+    setReportes(filtro ? await listarPorCategoria(db, filtro) : await listarReportes(db));
+  }, [db, filtro]);
 
   useFocusEffect(
     useCallback(() => {
@@ -36,20 +40,26 @@ export default function Reportes() {
   );
 
   async function guardar() {
-    const datos = { titulo, categoria, barrio };
-    const error = validarReporte(datos);
-    if (error) {
-      setMensajeError(error);
-      return;
-    }
-    await crearReporte(db, datos);
-    setTitulo('');
-    setMensajeError('');
-    await cargar();
+  if (categoria === 'otro' && otroTexto.trim() === '') {
+    setMensajeError('Escribe cuál es la categoría "Otro".');
+    return;
   }
+  const tituloFinal = categoria === 'otro' ? `Otro: ${otroTexto.trim()} - ${titulo}` : titulo;
+  const datos = { titulo: tituloFinal, categoria, barrio };
+  const error = validarReporte(datos);
+  if (error) {
+    setMensajeError(error);
+    return;
+  }
+  await crearReporte(db, datos);
+  setTitulo('');
+  setOtroTexto('');
+  setMensajeError('');
+  await cargar();
+}
 
-  async function resolver(id: number) {
-    await alternarResuelto(db, id);
+  async function resolver(r: Reporte) {
+    await cambiarEstado(db, r.id, !r.resuelto);
     await cargar();
   }
 
@@ -84,26 +94,57 @@ export default function Reportes() {
           <View style={styles.chips}>
             {CATEGORIAS.map((c) => (
               <Pressable
-                key={c.nombre}
-                onPress={() => setCategoria(c.nombre)}
-                style={[styles.chip, categoria === c.nombre && styles.chipActivo]}
+                key={c.valor}
+                onPress={() => setCategoria(c.valor)}
+                style={[styles.chip, categoria === c.valor && styles.chipActivo]}
               >
-                <Text style={{ color: categoria === c.nombre ? '#FFFFFF' : Colores.texto }}>
-                  {c.icono} {c.nombre}
+                <Text style={{ color: categoria === c.valor ? '#FFFFFF' : Colores.texto }}>
+                  {c.icono} {c.etiqueta}
                 </Text>
               </Pressable>
             ))}
           </View>
+          
+          {categoria === 'otro' && (
+            <TextInput
+              style={styles.input}
+              placeholder="Otro: escribe cuál es la categoría"
+              placeholderTextColor={Colores.textoSuave}
+              value={otroTexto}
+              onChangeText={setOtroTexto}
+            />
+          )}
+
           {mensajeError !== '' && <Text style={styles.error}>{mensajeError}</Text>}
           <Pressable style={styles.boton} onPress={guardar}>
             <Text style={styles.botonTexto}>Guardar reporte</Text>
           </Pressable>
+
+          <View style={styles.chips}>
+            <Pressable
+              onPress={() => setFiltro(null)}
+              style={[styles.chip, filtro === null && styles.chipActivo]}
+            >
+              <Text style={{ color: filtro === null ? '#FFFFFF' : Colores.texto }}>Todas</Text>
+            </Pressable>
+            {CATEGORIAS.map((c) => (
+              <Pressable
+                key={'filtro-' + c.valor}
+                onPress={() => setFiltro(c.valor)}
+                style={[styles.chip, filtro === c.valor && styles.chipActivo]}
+              >
+                <Text style={{ color: filtro === c.valor ? '#FFFFFF' : Colores.texto }}>
+                  {c.icono} {c.etiqueta}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
       }
       renderItem={({ item }) => (
         <ReporteItem
           reporte={item}
-          onResolver={() => resolver(item.id)}
+          onResolver={() => resolver(item)}
           onEliminar={() => eliminar(item.id)}
         />
       )}

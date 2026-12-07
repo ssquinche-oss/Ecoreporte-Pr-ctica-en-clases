@@ -10,17 +10,15 @@ type Props = {
 };
 
 export function ReporteItem({ reporte, onResolver, onEliminar }: Props) {
-  const icono = CATEGORIAS.find((c) => c.nombre === reporte.categoria)?.icono ?? '📌';
+  const categoria = CATEGORIAS.find((c) => c.valor === reporte.categoria);
 
   return (
     <View style={styles.tarjeta}>
-      <Text style={styles.icono}>{icono}</Text>
+      <Text style={styles.icono}>{categoria?.icono ?? '📌'}</Text>
       <View style={styles.info}>
-        <Text style={[styles.titulo, reporte.resuelto === 1 && styles.tachado]}>
-          {reporte.titulo}
-        </Text>
+        <Text style={[styles.titulo, reporte.resuelto && styles.tachado]}>{reporte.titulo}</Text>
         <Text style={styles.detalle}>
-          {reporte.categoria} · {reporte.barrio}
+          {categoria?.etiqueta ?? reporte.categoria} · {reporte.barrio}
         </Text>
       </View>
       <Pressable onPress={onResolver} style={styles.boton}>
