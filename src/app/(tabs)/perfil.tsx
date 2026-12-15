@@ -1,28 +1,68 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-// Desde la semana 8 cada usuario tiene sus propias preferencias.
-// El nombre y el correo ahora vienen de la cuenta (tabla usuarios).
-const clavePerfil = (usuarioId: number) => `@ecoreporte/perfil/${usuarioId}`;
+import { Colores } from '@/constants/colores';
+import { useSesion } from '@/context/SesionContext';
+import { guardarPerfil, obtenerPerfil, validarPerfil } from '@/storage/perfil';
 
-export type Perfil = { barrio: string };
+export default function PerfilPantalla() {
+  const { usuario } = useSesion();
+  const usuarioId = usuario?.id ?? 0;
+  const [barrio, setBarrio] = useState('');
+  const [mensaje, setMensaje] = useState('');
+  const [esError, setEsError] = useState(false);
 
-export const PERFIL_VACIO: Perfil = { barrio: '' };
+  useFocusEffect(
+    useCallback(() => {
+      obtenerPerfil(usuarioId).then((p) => setBarrio(p.barrio));
+    }, [usuarioId])
+  );
 
-export function validarPerfil(p: Perfil): string | null {
-  if (p.barrio.trim().length < 3) return 'El barrio debe tener al menos 3 caracteres.';
-  return null;
-}
-
-export async function guardarPerfil(usuarioId: number, perfil: Perfil): Promise<void> {
-  await AsyncStorage.setItem(clavePerfil(usuarioId), JSON.stringify(perfil));
-}
-
-export async function obtenerPerfil(usuarioId: number): Promise<Perfil> {
-  const texto = await AsyncStorage.getItem(clavePerfil(usuarioId));
-  if (texto === null) return PERFIL_VACIO;
-  try {
-    return { ...PERFIL_VACIO, ...JSON.parse(texto) };
-  } catch {
-    return PERFIL_VACIO;
+  async function guardar() {
+    const perfil = { barrio };
+    const error = validarPerfil(perfil);
+    if (error) {
+      setEsError(true);
+      setMensaje(error);
+      return;
+    }
+    await guardarPerfil(usuarioId, perfil);
+    setEsError(false);
+    setMensaje('Perfil guardado.');
   }
+
+  return (
+    <View style={styles.pantalla}>
+      <Text style={styles.etiqueta}>Mi barrio</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="Barrio"
+        placeholderTextColor={Colores.textoSuave}
+        value={barrio}
+        onChangeText={setBarrio}
+      />
+      {mensaje !== '' && (
+        <Text style={{ color: esError ? Colores.error : Colores.texto }}>{mensaje}</Text>
+      )}
+      <Pressable style={styles.boton} onPress={guardar}>
+        <Text style={styles.botonTexto}>Guardar perfil</Text>
+      </Pressable>
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  pantalla: { flex: 1, backgroundColor: Colores.fondo, padding: 16, gap: 10 },
+  etiqueta: { color: Colores.texto, fontWeight: 'bold' },
+  input: {
+    borderWidth: 1,
+    borderColor: Colores.borde,
+    borderRadius: 10,
+    padding: 12,
+    backgroundColor: Colores.tarjeta,
+    color: Colores.texto,
+  },
+  boton: { backgroundColor: Colores.primario, padding: 14, borderRadius: 10, alignItems: 'center' },
+  botonTexto: { color: '#FFFFFF', fontWeight: 'bold' },
+});

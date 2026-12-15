@@ -17,12 +17,22 @@ type FilaReporte = {
   barrio: string;
   resuelto: number;
   creado_en: string;
+  foto_uri: string | null;
+  latitud: number | null;
+  longitud: number | null;
 };
 
 // Así la usa la app (resuelto es boolean)
 export type Reporte = Omit<FilaReporte, 'resuelto'> & { resuelto: boolean };
 
-export type NuevoReporte = { titulo: string; categoria: Categoria; barrio: string };
+export type NuevoReporte = {
+  titulo: string;
+  categoria: Categoria;
+  barrio: string;
+  fotoUri?: string | null;
+  latitud?: number | null;
+  longitud?: number | null;
+};
 
 const aReporte = (f: FilaReporte): Reporte => ({ ...f, resuelto: f.resuelto === 1 });
 
@@ -52,12 +62,15 @@ export async function crearReporte(
   const error = validarReporte(datos);
   if (error) throw new Error(error);
   const resultado = await db.runAsync(
-    'INSERT INTO reportes (titulo, categoria, barrio, creado_en, usuario_id) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO reportes (titulo, categoria, barrio, creado_en, usuario_id, foto_uri, latitud, longitud) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     datos.titulo.trim(),
     datos.categoria,
     datos.barrio.trim(),
     new Date().toISOString(),
-    usuarioId
+    usuarioId,
+    datos.fotoUri ?? null,
+    datos.latitud ?? null,
+    datos.longitud ?? null
   );
   return resultado.lastInsertRowId;
 }
