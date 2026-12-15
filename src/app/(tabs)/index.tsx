@@ -5,6 +5,7 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 
 import { ReporteItem } from '@/components/ReporteItem';
 import { Colores } from '@/constants/colores';
+import { useSesion } from '@/context/SesionContext';
 import {
   cambiarEstado,
   CATEGORIAS,
@@ -17,9 +18,12 @@ import {
   type Reporte,
 } from '@/db/reportes';
 import { obtenerPerfil } from '@/storage/perfil';
+import { confirmar } from '@/utils/confirmar';
 
 export default function Reportes() {
   const db = useSQLiteContext();
+  const { usuario } = useSesion();
+  const usuarioId = usuario?.id ?? 0; // 0 no es dueño de ningún reporte
   const [reportes, setReportes] = useState<Reporte[]>([]);
   const [titulo, setTitulo] = useState('');
   const [barrio, setBarrio] = useState('');
@@ -29,43 +33,47 @@ export default function Reportes() {
   const [otroTexto, setOtroTexto] = useState('');
 
   const cargar = useCallback(async () => {
-    setReportes(filtro ? await listarPorCategoria(db, filtro) : await listarReportes(db));
-  }, [db, filtro]);
+    setReportes(
+      filtro ? await listarPorCategoria(db, usuarioId, filtro) : await listarReportes(db, usuarioId)
+    );
+  }, [db, usuarioId, filtro]);
 
   useFocusEffect(
     useCallback(() => {
       cargar();
-      obtenerPerfil().then((p) => setBarrio((actual) => actual || p.barrio));
-    }, [cargar])
+      obtenerPerfil(usuarioId).then((p) => setBarrio((actual) => actual || p.barrio));
+    }, [cargar, usuarioId])
   );
 
   async function guardar() {
-  if (categoria === 'otro' && otroTexto.trim() === '') {
-    setMensajeError('Escribe cuál es la categoría "Otro".');
-    return;
+    if (categoria === 'otro' && otroTexto.trim() === '') {
+      setMensajeError('Escribe cuál es la categoría "Otro".');
+      return;
+    }
+    const tituloFinal = categoria === 'otro' ? `Otro: ${otroTexto.trim()} - ${titulo}` : titulo;
+    const datos = { titulo: tituloFinal, categoria, barrio };
+    const error = validarReporte(datos);
+    if (error) {
+      setMensajeError(error);
+      return;
+    }
+    await crearReporte(db, usuarioId, datos);
+    setTitulo('');
+    setOtroTexto('');
+    setMensajeError('');
+    await cargar();
   }
-  const tituloFinal = categoria === 'otro' ? `Otro: ${otroTexto.trim()} - ${titulo}` : titulo;
-  const datos = { titulo: tituloFinal, categoria, barrio };
-  const error = validarReporte(datos);
-  if (error) {
-    setMensajeError(error);
-    return;
-  }
-  await crearReporte(db, datos);
-  setTitulo('');
-  setOtroTexto('');
-  setMensajeError('');
-  await cargar();
-}
 
   async function resolver(r: Reporte) {
-    await cambiarEstado(db, r.id, !r.resuelto);
+    await cambiarEstado(db, usuarioId, r.id, !r.resuelto);
     await cargar();
   }
 
-  async function eliminar(id: number) {
-    await eliminarReporte(db, id);
-    await cargar();
+  function eliminar(id: number) {
+    confirmar('Eliminar reporte', '¿Seguro que quieres borrarlo?', async () => {
+      await eliminarReporte(db, usuarioId, id);
+      await cargar();
+    });
   }
 
   return (
@@ -104,7 +112,7 @@ export default function Reportes() {
               </Pressable>
             ))}
           </View>
-          
+
           {categoria === 'otro' && (
             <TextInput
               style={styles.input}
