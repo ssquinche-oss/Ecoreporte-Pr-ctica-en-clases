@@ -34,14 +34,13 @@ export function SesionProvider({ children }: { children: ReactNode }) {
   const [intentosFallidos, setIntentosFallidos] = useState(0);
   const [bloqueadoHasta, setBloqueadoHasta] = useState<number | null>(null);
 
-  // Al abrir la app: ¿hay un token guardado y sigue vigente?
+    // Al abrir la app: se descarta cualquier sesión anterior y se pide login de nuevo
   useEffect(() => {
     (async () => {
       const token = await leerToken();
       if (token) {
-        const u = await usuarioDeSesion(db, token);
-        if (u) setUsuario(u);
-        else await borrarToken(); // token vencido o inválido
+        await eliminarSesion(db, token);
+        await borrarToken();
       }
       setCargando(false);
     })();
