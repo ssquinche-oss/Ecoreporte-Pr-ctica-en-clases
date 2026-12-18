@@ -102,8 +102,8 @@ export default function ReportesScreen() {
     }
   }
 
-  function confirmarEliminar(r: Reporte) {
-    confirmar('Eliminar reporte', `¿Eliminar "${r.titulo}"?`, 'Eliminar', async () => {
+    function confirmarEliminar(r: Reporte) {
+    confirmar('Eliminar reporte', `¿Eliminar "${r.titulo}"?`, async () => {
       await eliminarReporte(db, usuarioId, r.id);
       borrarFoto(r.foto_uri); // también borramos el archivo de la foto
       await cargar();
